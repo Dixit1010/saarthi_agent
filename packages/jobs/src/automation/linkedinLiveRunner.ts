@@ -34,13 +34,50 @@ export class LinkedInLiveRunner {
     const { page, onProgress, dryRun = false } = options;
     const config = getAgentConfig();
     const cand = config.candidate;
-    const maxApplications = options.maxApplications || config.automation.dailyApplicationLimit || 15;
     const results: LiveJobResult[] = [];
 
     const log = (msg: string) => {
       console.log(`[LinkedInRunner] ${msg}`);
       if (onProgress) onProgress(msg);
     };
+
+    const LINKEDIN_HARD_DAILY_LIMIT = Math.min(
+      config.automation.dailyApplicationLimit || 50,
+      50
+    );
+
+    // Check how many LinkedIn applications have already been submitted today in DB
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayAppliedDbCount = await prisma.application
+      .count({
+        where: {
+          status: 'APPLIED',
+          appliedAt: { gte: startOfToday },
+          job: {
+            sources: {
+              some: {
+                sourceName: { in: ['LinkedIn', 'linkedin', 'LinkedIn Easy Apply'] },
+              },
+            },
+          },
+        },
+      })
+      .catch(() => 0);
+
+    const remainingAllowed = Math.max(0, LINKEDIN_HARD_DAILY_LIMIT - todayAppliedDbCount);
+    const maxApplications = Math.min(
+      options.maxApplications || LINKEDIN_HARD_DAILY_LIMIT,
+      remainingAllowed
+    );
+
+    log(`LinkedIn Daily Status: ${todayAppliedDbCount}/${LINKEDIN_HARD_DAILY_LIMIT} applied today. Can submit up to ${maxApplications} more this session.`);
+
+    if (maxApplications <= 0) {
+      log(`🛑 LinkedIn daily cap of ${LINKEDIN_HARD_DAILY_LIMIT} applications already reached today (${todayAppliedDbCount} submitted). Halting LinkedIn Easy Apply to prevent account flags.`);
+      void telegramNotifier.notifyLinkedInDailyLimitReached(todayAppliedDbCount, LINKEDIN_HARD_DAILY_LIMIT);
+      return results;
+    }
 
     // High-yield search queries tailored to candidate's profile & LinkedIn job alert queries
     const defaultQueries = [
@@ -429,6 +466,7 @@ export class LinkedInLiveRunner {
                 platform: 'LINKEDIN',
               });
 
+              const totalToday = todayAppliedDbCount + appliedCount;
               void telegramNotifier.notifyApplicationSubmitted({
                 title: details.title,
                 company: details.company,
@@ -436,6 +474,13 @@ export class LinkedInLiveRunner {
                 jobUrl: currentUrl,
                 dryRun: false,
               });
+
+              if (totalToday >= LINKEDIN_HARD_DAILY_LIMIT) {
+                log(`🛑 LinkedIn daily cap reached (${totalToday}/${LINKEDIN_HARD_DAILY_LIMIT}). Stopping further Easy Apply submissions today.`);
+                void telegramNotifier.notifyLinkedInDailyLimitReached(totalToday, LINKEDIN_HARD_DAILY_LIMIT);
+              } else if (totalToday === 25 || totalToday === 40 || totalToday === 45) {
+                log(`⚠️ LinkedIn applications today: ${totalToday}/${LINKEDIN_HARD_DAILY_LIMIT}`);
+              }
 
               results.push({
                 title: details.title,

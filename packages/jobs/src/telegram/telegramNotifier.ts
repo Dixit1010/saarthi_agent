@@ -247,6 +247,12 @@ export class TelegramNotifier {
     return this.client.sendMessage(this.chatId, text);
   }
 
+  public async notifyLinkedInDailyLimitReached(currentCount: number, limit: number): Promise<boolean> {
+    if (!this.client || !this.chatId) return false;
+    const text = `🛑 <b>LinkedIn Safe Daily Cap Hit (${currentCount}/${limit})</b>\nAccount safety threshold reached. Easy Apply is automatically paused for LinkedIn today to protect your account. Manual and tracked reviews remain active.`;
+    return this.client.sendMessage(this.chatId, text);
+  }
+
   public async notifySecurityChallenge(
     platform: string,
     reason: string,
