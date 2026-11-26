@@ -27,6 +27,10 @@ export const DEFAULT_AGENT_CONFIG: AgentConfigFile = {
   },
   searchPreferences: {
     targetRoles: [
+      'Member of Technical Staff',
+      'MTS',
+      'R&D Engineer',
+      'Software Development Engineer',
       'C++ Software Engineer',
       'Systems Software Engineer',
       'Software Engineer I',

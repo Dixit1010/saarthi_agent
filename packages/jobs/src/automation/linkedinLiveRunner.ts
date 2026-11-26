@@ -42,16 +42,24 @@ export class LinkedInLiveRunner {
       if (onProgress) onProgress(msg);
     };
 
-    // High-yield search queries tailored to Dixit's Embedded / C++ / Backend profile
+    // High-yield search queries tailored to candidate's profile & LinkedIn job alert queries
+    const defaultQueries = [
+      '("Member of Technical Staff" OR "MTS" OR "Software Engineer" OR "R&D Engineer") AND ("C++" OR "Embedded" OR "System Software" OR "Backend" OR "Firmware") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager" OR "Director")',
+      '("C++" OR "Software Engineer" OR "MTS" OR "SDE") AND ("Siemens" OR "Siemens EDA" OR "Synopsys" OR "Cadence" OR "NXP" OR "Qualcomm" OR "NVIDIA" OR "Texas Instruments" OR "Cisco" OR "Amazon") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager")',
+      'Embedded Firmware Engineer',
+      'Embedded C Developer',
+      'C++ Software Engineer',
+      'Software Development Engineer',
+      'Backend Software Engineer',
+      'Node.js Developer',
+    ];
+
+    const configQueries = (config.searchPreferences?.customSearchQueries || []).filter(Boolean);
     const queriesToRun: string[] = options.query
       ? [options.query]
-      : [
-          'Embedded Firmware Engineer',
-          'Embedded C Developer',
-          'C++ Software Engineer',
-          'Backend Software Engineer',
-          'Node.js Developer',
-        ];
+      : configQueries.length > 0
+      ? Array.from(new Set([...defaultQueries, ...configQueries]))
+      : defaultQueries;
 
     let appliedCount = 0;
 
