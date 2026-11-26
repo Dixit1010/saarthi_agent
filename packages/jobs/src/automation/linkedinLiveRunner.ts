@@ -110,6 +110,54 @@ export class LinkedInLiveRunner {
 
     log('✅ LinkedIn session authenticated! Starting Easy Apply search & submission...');
 
+    // 1b. Actively harvest fresh Job Alert queries from LinkedIn In-App Notifications
+    if (!options.query) {
+      try {
+        log('🔔 Checking LinkedIn Notifications for fresh Job Alert queries...');
+        await page
+          .goto('https://www.linkedin.com/notifications/?filter=jobs', {
+            waitUntil: 'domcontentloaded',
+            timeout: 20000,
+          })
+          .catch(() => {});
+        await page.waitForTimeout(3000);
+
+        const notificationQueries = await page.evaluate(() => {
+          const list: string[] = [];
+          const anchors = Array.from(document.querySelectorAll('a'));
+          for (const a of anchors) {
+            const href = a.href || '';
+            if (href.includes('/jobs/search') || href.includes('/jobs/search-results')) {
+              try {
+                const urlObj = new URL(href);
+                const kw = urlObj.searchParams.get('keywords');
+                if (kw && !list.includes(kw)) {
+                  list.push(kw.trim());
+                }
+              } catch {
+                // Ignore parse error
+              }
+            }
+          }
+          return list;
+        });
+
+        if (notificationQueries.length > 0) {
+          log(
+            `🔔 Harvested ${notificationQueries.length} fresh job alert queries directly from Notifications tab!`
+          );
+          // Prepend notification queries so they are executed first with highest priority
+          for (const nq of notificationQueries.reverse()) {
+            if (!queriesToRun.includes(nq)) {
+              queriesToRun.unshift(nq);
+            }
+          }
+        }
+      } catch (err: any) {
+        log(`Notice: Could not read notifications tab (${err.message}). Proceeding with standard queries.`);
+      }
+    }
+
     // 2. Authenticated LinkedIn Easy Apply Loop
     for (let qIdx = 0; qIdx < queriesToRun.length; qIdx++) {
       if (appliedCount >= maxApplications) break;
