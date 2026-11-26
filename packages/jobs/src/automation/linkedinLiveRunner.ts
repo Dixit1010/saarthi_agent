@@ -965,7 +965,10 @@ export class LinkedInLiveRunner {
 // ──────────────────────────────────────────────────────────────────────────
 
 export const TIER1_TARGET_QUERIES: string[] = [
-  '("C++" OR "Software Engineer" OR "MTS") AND ("Siemens" OR "Synopsys" OR "Cadence" OR "NXP" OR "STMicroelectronics" OR "Qualcomm" OR "NVIDIA" OR "AMD" OR "Intel" OR "ARM" OR "Broadcom" OR "Ansys" OR "Cisco") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager")',
+  '("C++" OR "Software Engineer" OR "MTS" OR "SDE") AND ("Siemens" OR "Siemens EDA" OR "Synopsys" OR "Cadence" OR "NXP" OR "STMicroelectronics" OR "Qualcomm" OR "NVIDIA" OR "Texas Instruments" OR "TI" OR "AMD" OR "Intel" OR "ARM" OR "Broadcom" OR "Ansys" OR "Cisco" OR "Amazon") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager")',
+  '("Amazon" OR "Amazon SDE") AND ("SDE" OR "Software Development Engineer" OR "Software Engineer") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager")',
+  '("Siemens" OR "Siemens EDA") AND ("Software Engineer" OR "C++" OR "System Software" OR "R&D") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager")',
+  '("Qualcomm" OR "NVIDIA" OR "NXP" OR "Texas Instruments" OR "Synopsys" OR "Cisco") AND ("Embedded" OR "System Software" OR "Modem Software" OR "GPU Software" OR "Linux Kernel" OR "Firmware" OR "Device Drivers" OR "EDA" OR "Networking") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager")',
   '("C++" OR "C" OR "System Software") AND ("Member of Technical Staff" OR "MTS" OR "Software Engineer" OR "R&D Engineer") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager" OR "Director")',
   'Embedded Firmware Engineer',
   'C++ Software Engineer',

@@ -364,10 +364,31 @@ export default function JobsPage() {
     }
   };
 
+  const TARGET_TIER1_COMPANIES = [
+    'qualcomm',
+    'nvidia',
+    'nxp',
+    'texas instruments',
+    'synopsys',
+    'siemens',
+    'cisco',
+    'amazon',
+  ];
+
   const jobMatchesPlatform = (j: JobItem, platform: string) => {
     if (platform === 'ALL') return true;
     if (platform === 'APPLIED') return j.applicationStatus === 'APPLIED';
     if (platform === 'TRACKED') return j.source === 'linkedin_tracked' || j.applicationStatus === 'TRACKED';
+    if (platform === 'TIER1_TARGETS') {
+      const comp = (j.company || '').toLowerCase();
+      const title = (j.title || '').toLowerCase();
+      const desc = (j.description || '').toLowerCase();
+      const isCompanyMatch = TARGET_TIER1_COMPANIES.some((c) => comp.includes(c));
+      const isDomainMatch = /\b(embedded|firmware|modem|gpu|linux kernel|kernel|device driver|bsp|eda|system software|c\+\+|systems software|networking software|sde)\b/i.test(
+        `${title} ${comp} ${desc}`
+      );
+      return isCompanyMatch || (j.source === 'linkedin_tracked' && isDomainMatch);
+    }
     const p = platform.toLowerCase();
     const src = (j.source || '').toLowerCase();
     const comp = (j.company || '').toLowerCase();
@@ -846,6 +867,7 @@ export default function JobsPage() {
         <span className="text-zinc-500 font-medium text-[11px] mr-1">Ecosystems:</span>
         {[
           { id: 'ALL', label: 'All Ecosystems' },
+          { id: 'TIER1_TARGETS', label: '⭐ Tier-1 Target Roles (Qualcomm, NVIDIA, Siemens EDA, Amazon, etc.)' },
           { id: 'APPLIED', label: '✅ Applied Jobs' },
           { id: 'TRACKED', label: '📌 Tracked External' },
           { id: 'Instahyre', label: '⚡ Instahyre' },

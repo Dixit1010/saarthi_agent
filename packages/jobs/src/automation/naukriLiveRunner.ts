@@ -8,6 +8,7 @@ import { agentState } from '../state/agentStateManager.js';
 import { telegramNotifier } from '../telegram/telegramNotifier.js';
 import { LiveJobResult } from './linkedinLiveRunner.js';
 import { prisma } from '@saarthi/database';
+import { getAgentConfig } from '../configLoader.js';
 
 export interface NaukriLiveRunnerOptions {
   page: Page;
@@ -33,17 +34,21 @@ export class NaukriLiveRunner {
       console.log(`[NaukriRunner] ${msg}`);
     };
 
+    const config = getAgentConfig();
+    const cand = config.candidate;
+    const nameParts = (cand.fullName || 'Candidate').split(' ');
+
     const candidateContext: CandidateFormContext = {
-      fullName: 'Dixit Kumar',
-      firstName: 'Dixit',
-      lastName: 'Kumar',
-      email: 'dixitkumar300@gmail.com',
-      phone: '+91 7060137673',
-      location: 'Noida, India',
-      experienceYears: 1.8,
-      noticePeriodText: '15 days',
-      expectedSalaryText: '18 LPA',
-      workAuthorizationText: 'Yes',
+      fullName: cand.fullName || 'Candidate',
+      firstName: nameParts[0] || 'Candidate',
+      lastName: nameParts.slice(1).join(' ') || '',
+      email: cand.email || 'candidate@example.com',
+      phone: cand.phone || '',
+      location: cand.location || 'India',
+      experienceYears: cand.experienceYears || 2,
+      noticePeriodText: cand.noticePeriod || '15 days',
+      expectedSalaryText: cand.expectedSalary || '18 LPA',
+      workAuthorizationText: cand.workAuthorization || 'Yes',
     };
 
     await page.bringToFront().catch(() => {});
@@ -90,7 +95,7 @@ export class NaukriLiveRunner {
       await HumanEmulation.sleep(1800, 2600);
 
       // Pre-fill candidate email on Naukri login form and focus password field
-      const defaultEmail = process.env.NAUKRI_EMAIL || candidateContext.email || 'dixitkumar300@gmail.com';
+      const defaultEmail = process.env.NAUKRI_EMAIL || cand.email || candidateContext.email;
       await page
         .evaluate((email) => {
           const emailInput = document.querySelector(

@@ -4,6 +4,7 @@ import { agentState } from '../state/agentStateManager.js';
 import { telegramNotifier } from './telegramNotifier.js';
 import { LiveJobRunner } from '../automation/liveJobRunner.js';
 import { prisma } from '@saarthi/database';
+import { getAgentConfig } from '../configLoader.js';
 
 type PlatformKey = 'LINKEDIN' | 'INSTAHYRE' | 'HIRING_CAFE' | 'NAUKRI' | 'AMAZON' | 'SIEMENS' | 'TRACKED';
 
@@ -57,6 +58,10 @@ export class TelegramBot {
     return {
       inline_keyboard: [
         [
+          { text: '⭐ Tier-1 Target Roles', callback_data: 'cmd:tier1' },
+          { text: '📌 Tracked Roles', callback_data: 'cmd:tracked' },
+        ],
+        [
           { text: '⚡ Run Instahyre', callback_data: 'run:INSTAHYRE' },
           { text: '💼 Run LinkedIn', callback_data: 'run:LINKEDIN' },
         ],
@@ -65,14 +70,11 @@ export class TelegramBot {
           { text: '☕ Run Hiring.cafe', callback_data: 'run:HIRING_CAFE' },
         ],
         [
-          { text: '📌 Tracked Roles (Tier-1)', callback_data: 'cmd:tracked' },
           { text: '📋 Applied Jobs', callback_data: 'cmd:applied' },
-        ],
-        [
           { text: '🎯 Top Matches', callback_data: 'cmd:jobs' },
-          { text: '📜 Logs', callback_data: 'cmd:logs' },
         ],
         [
+          { text: '📜 Logs', callback_data: 'cmd:logs' },
           { text: '📊 Status', callback_data: 'cmd:status' },
           { text: '⏸️ Pause', callback_data: 'cmd:pause' },
           { text: '▶️ Resume', callback_data: 'cmd:resume' },
@@ -107,8 +109,9 @@ export class TelegramBot {
     // Register native Telegram slash command menu
     void this.client?.setMyCommands([
       { command: 'panel', description: 'Open 1-tap control panel' },
+      { command: 'tier1', description: 'View Qualcomm, NVIDIA, Siemens EDA, Amazon, etc.' },
+      { command: 'tracked', description: 'View tracked external roles' },
       { command: 'status', description: 'Agent status & daily count' },
-      { command: 'tracked', description: 'View tracked Tier-1 external roles' },
       { command: 'run', description: 'Launch auto-apply (e.g. /run linkedin)' },
       { command: 'applied', description: 'View recent applied jobs' },
       { command: 'jobs', description: 'View top unapplied matches' },
@@ -290,6 +293,82 @@ export class TelegramBot {
     await this.client.sendMessage(this.chatId, msg, { disable_web_page_preview: true });
   }
 
+  private async sendTier1TargetJobs(): Promise<void> {
+    if (!this.client || !this.chatId) return;
+
+    const TARGET_TIER1_COMPANIES = [
+      'qualcomm',
+      'nvidia',
+      'nxp',
+      'texas instruments',
+      'synopsys',
+      'siemens',
+      'cisco',
+      'amazon',
+    ];
+
+    const orClauses = TARGET_TIER1_COMPANIES.map((c) => ({
+      company: { contains: c },
+    }));
+
+    const jobs = await prisma.job.findMany({
+      where: {
+        OR: orClauses,
+      },
+      include: {
+        sources: true,
+        matches: true,
+        applications: true,
+      },
+      orderBy: { discoveredAt: 'desc' },
+      take: 12,
+    });
+
+    const totalCount = await prisma.job.count({
+      where: {
+        OR: orClauses,
+      },
+    });
+
+    if (jobs.length === 0) {
+      await this.client.sendMessage(
+        this.chatId,
+        `⭐ <b>Tier-1 Target Roles: 0</b>\nNo openings found yet for Qualcomm, NVIDIA, Siemens EDA, NXP, TI, Synopsys, Cisco, or Amazon. Run <code>/run linkedin</code> to scan!`
+      );
+      return;
+    }
+
+    const lines = jobs.map((j, i) => {
+      const title = escapeHtml(j.title || 'Engineer');
+      const company = escapeHtml(j.company || 'Company');
+      const loc = escapeHtml(j.location || 'India');
+      const rawUrl = j.sources?.[0]?.sourceUrl || j.canonicalUrl || '';
+      const cleanUrl = rawUrl.split('#')[0] || rawUrl;
+      const score = j.matches?.[0]?.score || 90;
+      const appStatus = j.applications?.[0]?.status;
+      const statusBadge =
+        appStatus === 'APPLIED'
+          ? ' • ✅ Applied'
+          : appStatus === 'TRACKED'
+          ? ' • 📌 Tracked'
+          : '';
+
+      return `${i + 1}. <b>${title}</b>\n   🏢 <b>${company}</b> <i>(${loc} • ${score}% match${statusBadge})</i>\n   👉 <a href="${escapeHtml(cleanUrl)}">🔗 Open Job on LinkedIn</a>`;
+    });
+
+    const msg = [
+      `⭐ <b>Tier-1 Target Company Roles (${totalCount} Total in Database)</b> — Latest ${jobs.length}:`,
+      `<i>Qualcomm, NVIDIA, NXP, Texas Instruments, Synopsys, Siemens EDA, Cisco, Amazon</i>`,
+      '',
+      ...lines,
+    ].join('\n');
+
+    await this.client.sendMessage(this.chatId, msg, {
+      disable_web_page_preview: true,
+      reply_markup: this.getControlKeyboard(),
+    });
+  }
+
   private async sendTrackedJobs(): Promise<void> {
     if (!this.client || !this.chatId) return;
 
@@ -436,7 +515,10 @@ export class TelegramBot {
       if (lower.includes('hiring') || lower.includes('cafe')) return this.launchPlatformRun(['HIRING_CAFE']);
       if (lower.includes('all')) return this.launchPlatformRun(['INSTAHYRE', 'LINKEDIN', 'NAUKRI', 'HIRING_CAFE']);
     }
-    if (/\b(tracked|tier1|tier-1|target|external)\b/.test(lower)) return this.sendTrackedJobs();
+    if (/\b(tier1|tier-1|target|qualcomm|nvidia|nxp|texas|synopsys|siemens|cisco|amazon)\b/.test(lower) && !/\b(run|apply|start)\b/.test(lower)) {
+      return this.sendTier1TargetJobs();
+    }
+    if (/\b(tracked|external)\b/.test(lower)) return this.sendTrackedJobs();
     if (/\b(applied|applications|history)\b/.test(lower)) return this.sendAppliedSummary();
     if (/\b(log|logs|progress)\b/.test(lower)) return this.sendLiveLogs();
     if (/\b(status|state)\b/.test(lower)) return this.sendStatus();
@@ -454,6 +536,9 @@ export class TelegramBot {
         const totalJobs = await prisma.job.count().catch(() => 0);
         const snap = agentState.getStatusSnapshot();
 
+        const config = getAgentConfig();
+        const candName = config?.candidate?.fullName || 'the candidate';
+
         const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
           headers: {
@@ -467,7 +552,7 @@ export class TelegramBot {
             messages: [
               {
                 role: 'system',
-                content: `You are Saarthi AI on Telegram for Dixit Kumar. Keep replies under 2 short lines. Live stats: Total Applied=${totalApplied}, Total Discovered Jobs=${totalJobs}, Today Applied=${snap.applicationsSubmittedToday}, Runner Active=${snap.activeScan}, Paused=${snap.isPaused}. Mention commands (/run instahyre, /applied, /logs, /status) if helpful.`,
+                content: `You are Saarthi AI on Telegram for ${candName}. Keep replies under 2 short lines. Live stats: Total Applied=${totalApplied}, Total Discovered Jobs=${totalJobs}, Today Applied=${snap.applicationsSubmittedToday}, Runner Active=${snap.activeScan}, Paused=${snap.isPaused}. Mention commands (/run instahyre, /applied, /logs, /status) if helpful.`,
               },
               { role: 'user', content: rawText },
             ],
@@ -516,8 +601,9 @@ export class TelegramBot {
       case '/panel': {
         const helpMessage = [
           `🤖 <b>Saarthi Control Panel</b>`,
+          `• <code>/tier1</code> — View Qualcomm, NVIDIA, Siemens EDA, Amazon, Cisco, NXP, TI, Synopsys roles`,
+          `• <code>/tracked</code> — View tracked Tier-1 external roles`,
           `• <code>/run linkedin</code> | <code>naukri</code> | <code>instahyre</code> | <code>hiringcafe</code>`,
-          `• <code>/tracked</code> — View tracked Tier-1 external roles (Siemens, Synopsys, Qualcomm, NVIDIA, MTS, etc.)`,
           `• <code>/applied</code> — Recent applied jobs`,
           `• <code>/jobs</code> — Top unapplied matches`,
           `• <code>/logs</code> — Live browser logs`,
@@ -526,6 +612,12 @@ export class TelegramBot {
         await this.client.sendMessage(this.chatId, helpMessage, {
           reply_markup: this.getControlKeyboard(),
         });
+        break;
+      }
+
+      case '/tier1':
+      case '/targets': {
+        await this.sendTier1TargetJobs();
         break;
       }
 
@@ -636,7 +728,8 @@ export class TelegramBot {
     }
 
     if (action === 'cmd') {
-      if (identifier === 'applied') await this.sendAppliedSummary();
+      if (identifier === 'tier1') await this.sendTier1TargetJobs();
+      else if (identifier === 'applied') await this.sendAppliedSummary();
       else if (identifier === 'tracked') await this.sendTrackedJobs();
       else if (identifier === 'jobs') await this.sendTopMatches();
       else if (identifier === 'logs') await this.sendLiveLogs();
