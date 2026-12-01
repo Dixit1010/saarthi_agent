@@ -7,7 +7,7 @@ import { generateGroqApplicationAnswer } from '../answers/groqAnswerHelper.js';
 export function resolveBestResumePdfPath(jobTitle?: string, jobDescription?: string): string | undefined {
   const combined = `${jobTitle || ''} ${jobDescription || ''}`.toLowerCase();
   const isEmbeddedOrSystems =
-    /\b(embedded|firmware|c\+\+|rtos|microcontroller|driver|bsp|eda|asic|soc|linux|kernel|siemens|nvidia|qualcomm|amd|nxp|hardware|iot|smart meter)\b/i.test(
+    /\b(embedded|firmware|c\+\+|rtos|microcontroller|driver|bsp|eda|asic|soc|linux|kernel|siemens|nvidia|qualcomm|amd|nxp|synopsys|texas instruments|cisco|modem|systems? software|hardware|iot|smart meter)\b/i.test(
       combined
     );
 

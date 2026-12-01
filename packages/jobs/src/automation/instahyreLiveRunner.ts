@@ -174,13 +174,16 @@ export class InstahyreLiveRunner {
             continue;
           }
 
-          // Exclude Senior / Lead / Staff / Principal / Manager / Director / Chief / CTO / SDE-2+ roles
+          // Exclude Senior / Lead / Staff / Principal / Manager / Director / Chief / CTO / SDE-2+ & unrelated roles
           if (
-            /\b(senior|sr\.?|staff|principal|lead|manager|director|architect|vp|head|chief|cto|ceo|founding|sde\s*[234]|sde-[234]|sde\s*(ii|iii|iv)|engineer\s*(ii|iii|iv|[234]))\b/i.test(
+            /\b(senior|sr\.?|staff|principal|lead|manager|director|architect|vp|head|chief|cto|ceo|founding|sde\s*[-–]?\s*[234]|sde\s*(ii|iii|iv)|engineer\s*[-–]?\s*(ii|iii|iv|[234]))\b/i.test(
+              info.title
+            ) ||
+            /\b(sales|marketing|recruiter|hr|support|qa\b|quality analyst|sdet|devops|sre|site reliability|android|ios\b|flutter|swift|kotlin|ui\/ux|ux designer|php|wordpress|salesforce|sap|intern\b|internship)\b/i.test(
               info.title
             )
           ) {
-            log(`Skipping senior/leadership role: ${info.title}`);
+            log(`Skipping senior/non-target role: ${info.title}`);
             results.push({
               title: info.title,
               company: info.company,
@@ -188,7 +191,7 @@ export class InstahyreLiveRunner {
               jobUrl: currentUrl,
               platform: 'INSTAHYRE',
               status: 'SKIPPED',
-              reason: 'Excluded seniority level',
+              reason: 'Excluded seniority or non-target role family',
             });
             continue;
           }
@@ -348,8 +351,19 @@ export class InstahyreLiveRunner {
     log('Checking Recommended Opportunities tab...');
     await processVisibleOpportunities('Recommended');
 
-    // 3. If we haven't reached maxApplications (e.g. Recommended jobs = 0), actively search by skill clusters
-    const searchSkills = ['C++', 'Node.js', 'Embedded C', 'Python', 'React'];
+    // 3. Actively search by high-callback skill clusters (low-competition Embedded/C++/.NET first, then Node.js/Backend)
+    const searchSkills = [
+      'Embedded Systems',
+      'Firmware',
+      'Embedded C',
+      'C++',
+      'Linux',
+      'Node.js',
+      'TypeScript',
+      'Backend',
+      '.NET',
+      'Python',
+    ];
 
     for (const skill of searchSkills) {
       if (appliedCount >= maxApplications || agentState.isPaused()) break;

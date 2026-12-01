@@ -172,14 +172,49 @@ export class NaukriLiveRunner {
     let appliedCount = 0;
     const seenJobUrls = new Set<string>();
 
-    // High-signal Naukri feeds tailored to Dixit's Embedded / Firmware / C++ / Backend profile
+    // 1b. Boost Naukri Recruiter Visibility (Resdex): touch Resume Headline Save so "Last Updated: Today" stays fresh
+    try {
+      log('⚡ Refreshing Naukri profile timestamp for top recruiter search visibility...');
+      await page
+        .goto('https://www.naukri.com/mnjuser/profile', { waitUntil: 'domcontentloaded', timeout: 20000 })
+        .catch(() => {});
+      await HumanEmulation.sleep(2200, 3200);
+      const editHeadlineBtn = await page.$(
+        '#lazyResumeHead .edit.icon, .resumeHeadline .edit.icon, span.edit.icon'
+      );
+      if (editHeadlineBtn && (await editHeadlineBtn.isVisible().catch(() => false))) {
+        await HumanEmulation.naturalClick(page, editHeadlineBtn);
+        await HumanEmulation.sleep(1000, 1600);
+        const saveBtn = await page.$(
+          'form[name="resumeHeadlineForm"] button[type="submit"], button:has-text("Save")'
+        );
+        if (saveBtn && (await saveBtn.isVisible().catch(() => false))) {
+          await HumanEmulation.naturalClick(page, saveBtn);
+          await HumanEmulation.sleep(1500, 2200);
+          log('✅ Naukri profile refreshed (Resdex "Updated Today" boost active)!');
+        }
+      }
+    } catch {
+      // Non-fatal; continue to job search
+    }
+
+    // High-callback fresh Naukri feeds (jobAge=3 = posted in last 3 days; Delhi NCR local + Pan-India niches)
     const searchUrls = [
       'https://www.naukri.com/mnjuser/recommendedjobs',
-      'https://www.naukri.com/embedded-firmware-engineer-jobs?experience=2',
-      'https://www.naukri.com/embedded-c-jobs?experience=2',
-      'https://www.naukri.com/embedded-software-engineer-jobs?experience=2',
-      'https://www.naukri.com/c-plus-plus-developer-jobs?experience=2',
-      'https://www.naukri.com/backend-developer-jobs?experience=2',
+      // Local Delhi NCR / Noida / Gurgaon (3-5x higher recruiter callback rate)
+      'https://www.naukri.com/embedded-firmware-engineer-jobs-in-delhi-ncr?experience=2&jobAge=3',
+      'https://www.naukri.com/c-plus-plus-developer-jobs-in-delhi-ncr?experience=2&jobAge=3',
+      'https://www.naukri.com/node-js-developer-jobs-in-delhi-ncr?experience=2&jobAge=3',
+      'https://www.naukri.com/dot-net-developer-jobs-in-delhi-ncr?experience=2&jobAge=3',
+      'https://www.naukri.com/backend-developer-jobs-in-delhi-ncr?experience=2&jobAge=3',
+      'https://www.naukri.com/software-engineer-jobs-in-delhi-ncr?experience=2&jobAge=3',
+      // Pan-India Low-Competition Embedded / Firmware / C++ / Systems (Fresh <= 3 days)
+      'https://www.naukri.com/embedded-c-jobs?experience=2&jobAge=3',
+      'https://www.naukri.com/embedded-software-engineer-jobs?experience=2&jobAge=3',
+      'https://www.naukri.com/embedded-linux-jobs?experience=2&jobAge=3',
+      'https://www.naukri.com/firmware-engineer-jobs?experience=2&jobAge=3',
+      'https://www.naukri.com/c-plus-plus-software-engineer-jobs?experience=2&jobAge=3',
+      'https://www.naukri.com/sde-1-jobs?experience=2&jobAge=3',
     ];
 
     for (let sIdx = 0; sIdx < searchUrls.length; sIdx++) {
@@ -274,11 +309,14 @@ export class NaukriLiveRunner {
         seenJobUrls.add(card.href);
 
         if (
-          /\b(senior|sr\.?|lead|manager|architect|principal|director|vp|head|chief|sde\s*3|sde-3)\b/i.test(
+          /\b(senior|sr\.?|lead|manager|architect|principal|director|vp|head|chief|staff|sde\s*[-–]?\s*[234]|sde\s*(ii|iii|iv)|engineer\s*(ii|iii|iv|[234]))\b/i.test(
+            card.title
+          ) ||
+          /\b(sales|marketing|bpo|voice process|support|sap|salesforce|servicenow|wordpress|php|laravel|manual test|qa analyst|hr|recruiter|intern\b|internship|flutter|ios|android)\b/i.test(
             card.title
           )
         ) {
-          log(`Skipping senior/leadership role on Naukri: ${card.company} — ${card.title}`);
+          log(`Skipping seniority/role mismatch on Naukri: ${card.company} — ${card.title}`);
           results.push({
             title: card.title,
             company: card.company,
@@ -286,7 +324,7 @@ export class NaukriLiveRunner {
             jobUrl: card.href,
             platform: 'OTHER',
             status: 'SKIPPED',
-            reason: 'Seniority mismatch (>3 YOE / Leadership)',
+            reason: 'Seniority or role family mismatch',
           });
           continue;
         }

@@ -79,24 +79,75 @@ export class LinkedInLiveRunner {
       return results;
     }
 
-    // High-yield search queries tailored to candidate's profile & LinkedIn job alert queries
-    const defaultQueries = [
-      '("Member of Technical Staff" OR "MTS" OR "Software Engineer" OR "R&D Engineer") AND ("C++" OR "Embedded" OR "System Software" OR "Backend" OR "Firmware") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager" OR "Director")',
-      '("C++" OR "Software Engineer" OR "MTS" OR "SDE") AND ("Siemens" OR "Siemens EDA" OR "Synopsys" OR "Cadence" OR "NXP" OR "Qualcomm" OR "NVIDIA" OR "Texas Instruments" OR "Cisco" OR "Amazon") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager")',
-      'Embedded Firmware Engineer',
-      'Embedded C Developer',
-      'C++ Software Engineer',
-      'Software Development Engineer',
-      'Backend Software Engineer',
-      'Node.js Developer',
-    ];
+    // High-callback query targets: prioritize local Delhi NCR (3-5x higher recruiter response)
+    // and low-competition Embedded / C++ / .NET / focused SDE-1 niches in Past 24 Hours (sorted by Most Recent).
+    interface LinkedInSearchTarget {
+      keywords: string;
+      location: string;
+      timeRange: 'r86400' | 'r259200' | 'r604800';
+      entryFilter?: boolean;
+    }
 
-    const configQueries = (config.searchPreferences?.customSearchQueries || []).filter(Boolean);
-    const queriesToRun: string[] = options.query
-      ? [options.query]
-      : configQueries.length > 0
-      ? Array.from(new Set([...defaultQueries, ...configQueries]))
-      : defaultQueries;
+    const searchTargets: LinkedInSearchTarget[] = options.query
+      ? [{ keywords: options.query, location: 'India', timeRange: 'r259200', entryFilter: true }]
+      : [
+          // 1. Local Delhi NCR / Noida / Gurgaon (Highest interview callback rate for immediate local candidates)
+          { keywords: 'Embedded Software Engineer', location: 'Delhi, India', timeRange: 'r259200', entryFilter: true },
+          { keywords: 'Firmware Engineer', location: 'Delhi, India', timeRange: 'r259200', entryFilter: true },
+          { keywords: 'C++ Developer', location: 'Delhi, India', timeRange: 'r259200', entryFilter: true },
+          { keywords: 'Backend Engineer Node.js', location: 'Delhi, India', timeRange: 'r86400', entryFilter: true },
+          { keywords: 'C# .NET Developer', location: 'Delhi, India', timeRange: 'r259200', entryFilter: true },
+          { keywords: 'SDE 1 Software Engineer', location: 'Delhi, India', timeRange: 'r86400', entryFilter: true },
+
+          // 2. Low-Competition Embedded / Firmware / Systems / C++ (Pan-India, Past 24h Most Recent)
+          { keywords: 'Embedded C Developer', location: 'India', timeRange: 'r86400', entryFilter: true },
+          { keywords: 'Embedded Firmware Engineer', location: 'India', timeRange: 'r86400', entryFilter: true },
+          { keywords: 'Embedded Linux Engineer', location: 'India', timeRange: 'r259200', entryFilter: true },
+          { keywords: 'RTOS Microcontroller Engineer', location: 'India', timeRange: 'r259200', entryFilter: true },
+          { keywords: 'C++ Software Engineer', location: 'India', timeRange: 'r86400', entryFilter: true },
+          { keywords: 'Systems Software Engineer', location: 'India', timeRange: 'r259200', entryFilter: true },
+
+          // 3. C# / .NET / Python Automation + Focused Backend (High fit with Kimbal experience)
+          { keywords: '.NET Core Backend Developer', location: 'India', timeRange: 'r86400', entryFilter: true },
+          { keywords: 'Node.js TypeScript Backend', location: 'India', timeRange: 'r86400', entryFilter: true },
+          { keywords: 'Associate Software Engineer', location: 'India', timeRange: 'r86400', entryFilter: true },
+          {
+            keywords:
+              '("Member of Technical Staff" OR "MTS" OR "R&D Engineer") AND ("C++" OR "Embedded" OR "System Software" OR "Backend") NOT ("Senior" OR "Sr" OR "Lead" OR "Staff" OR "Principal" OR "Manager")',
+            location: 'India',
+            timeRange: 'r259200',
+            entryFilter: true,
+          },
+        ];
+
+    const seenQueries = new Set<string>(searchTargets.map((t) => `${t.keywords.toLowerCase()}::${t.location.toLowerCase()}`));
+
+    // Helper: strictly reject irrelevant roles (Sales, DevOps, VoIP, SAP, QA, Support, HR, Quant, etc.)
+    const isRelevantSoftwareRole = (title: string): { ok: boolean; reason?: string } => {
+      const t = title.trim();
+      if (
+        /\b(senior|sr\.?|staff|principal|lead|manager|director|vp|head|architect|chief|cto|ceo|founding|sde\s*[-–]?\s*[234]|sde\s*(ii|iii|iv)|engineer\s*(ii|iii|iv|[234])|l[456]|level\s*[345])\b/i.test(
+          t
+        )
+      ) {
+        return { ok: false, reason: 'Seniority mismatch (>3 YOE / SDE-2+ / Leadership)' };
+      }
+      if (
+        /\b(sales|business development|bdm|bde|marketing|recruiter|hr|human resource|talent acquisition|customer support|technical support|bpo|voice process|field sales|account executive|inside sales|aveva|sap|salesforce|servicenow|workday|oracle apps|voip|network admin|devops|devsecops|site reliability|sre|cloud admin|aws admin|sysadmin|system admin|manual test|qa analyst|quality analyst|sdet|seo|content writer|graphic designer|ui\/ux|ux designer|product designer|wordpress|shopify|drupal|php|laravel|magento|flutter|ios developer|android developer|swift|kotlin|quantitative researcher|quant researcher|research assistant|intern\b|internship|trainer|tutor|faculty|professor|data entry|analyst|consultant|solution expert)\b/i.test(
+          t
+        )
+      ) {
+        return { ok: false, reason: `Non-target role family (${t})` };
+      }
+      const hasPositiveTechSignal =
+        /\b(software|sde|developer|engineer|embedded|firmware|c\+\+|c\/c\+\+|rtos|linux|kernel|driver|bsp|iot|backend|back-end|back end|full[\s-]?stack|node\.?js|typescript|\.net|c#|csharp|python|system|systems|mts|member of technical staff|r&d|programmer|eda|application developer)\b/i.test(
+          t
+        );
+      if (!hasPositiveTechSignal) {
+        return { ok: false, reason: `Title lacks target engineering signal (${t})` };
+      }
+      return { ok: true };
+    };
 
     let appliedCount = 0;
 
@@ -180,13 +231,27 @@ export class LinkedInLiveRunner {
         });
 
         if (notificationQueries.length > 0) {
-          log(
-            `🔔 Harvested ${notificationQueries.length} fresh job alert queries directly from Notifications tab!`
+          const cleanNotifQueries = notificationQueries.filter(
+            (nq) =>
+              nq.length >= 4 &&
+              !/posted in the past/i.test(nq) &&
+              !/^adobe software$/i.test(nq.trim())
           );
-          // Prepend notification queries so they are executed first with highest priority
-          for (const nq of notificationQueries.reverse()) {
-            if (!queriesToRun.includes(nq)) {
-              queriesToRun.unshift(nq);
+          if (cleanNotifQueries.length > 0) {
+            log(
+              `🔔 Harvested ${cleanNotifQueries.length} clean job alert queries from Notifications tab (filtering noisy prompts)!`
+            );
+            for (const nq of cleanNotifQueries.slice(0, 4)) {
+              const key = `${nq.toLowerCase()}::india`;
+              if (!seenQueries.has(key)) {
+                seenQueries.add(key);
+                searchTargets.push({
+                  keywords: nq,
+                  location: 'India',
+                  timeRange: 'r86400',
+                  entryFilter: true,
+                });
+              }
             }
           }
         }
@@ -195,21 +260,26 @@ export class LinkedInLiveRunner {
       }
     }
 
-    // 2. Authenticated LinkedIn Easy Apply Loop
-    for (let qIdx = 0; qIdx < queriesToRun.length; qIdx++) {
+    // 2. Authenticated LinkedIn Easy Apply Loop (Sorted by Most Recent + Past 24h/72h + Entry/Associate)
+    for (let qIdx = 0; qIdx < searchTargets.length; qIdx++) {
       if (appliedCount >= maxApplications) break;
       if (agentState.isPaused()) {
         log('Agent is currently PAUSED. Halting LinkedIn scan at query checkpoint.');
         break;
       }
-      const targetQuery = queriesToRun[qIdx];
+      const target = searchTargets[qIdx]!;
+      const targetQuery = target.keywords;
 
-      // f_AL=true filters strictly for LinkedIn Easy Apply jobs; f_TPR=r604800 is past week
+      // f_AL=true: Easy Apply | sortBy=DD: Most Recent first (be in first 20-50 applicants!)
+      // f_TPR=r86400 (24h) / r259200 (3d) | f_E=2%2C3: Entry level & Associate (0-3 YOE)
+      const expParam = target.entryFilter ? '&f_E=2%2C3' : '';
       const searchUrl = `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(
-        targetQuery || ''
-      )}&location=India&f_TPR=r604800&f_AL=true`;
+        targetQuery
+      )}&location=${encodeURIComponent(target.location)}&f_TPR=${target.timeRange}&sortBy=DD&f_AL=true${expParam}`;
 
-      log(`[Easy Apply ${qIdx + 1}/${queriesToRun.length}] Searching: "${targetQuery}"...`);
+      log(
+        `[Easy Apply ${qIdx + 1}/${searchTargets.length}] Searching (${target.location}, ${target.timeRange === 'r86400' ? '24h' : '72h'}, Most Recent): "${targetQuery}"...`
+      );
 
       await page.goto(searchUrl, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch((e) => {
         log(`Navigation warning: ${e.message}`);
@@ -321,13 +391,10 @@ export class LinkedInLiveRunner {
 
           log(`Inspecting [${i + 1}/${jobCardHandles.length}]: ${details.title} at ${details.company}`);
 
-          // Skip overly senior / executive roles
-          if (
-            /\b(senior|sr\.?|staff|principal|lead|manager|director|vp|head|architect|chief|cto|ceo)\b/i.test(
-              details.title
-            )
-          ) {
-            log(`Skipping senior/leadership role: ${details.title}`);
+          // Strict role relevance & seniority gate (prevents wasting quota on Sales/DevOps/QA/SDE-2+ roles)
+          const roleCheck = isRelevantSoftwareRole(details.title);
+          if (!roleCheck.ok) {
+            log(`Skipping non-target role: ${details.title} (${roleCheck.reason})`);
             results.push({
               title: details.title,
               company: details.company,
@@ -335,7 +402,7 @@ export class LinkedInLiveRunner {
               jobUrl: currentUrl,
               platform: 'LINKEDIN',
               status: 'SKIPPED',
-              reason: 'Seniority mismatch (>3 YOE / Leadership)',
+              reason: roleCheck.reason || 'Role mismatch',
             });
             continue;
           }
@@ -576,27 +643,56 @@ export class LinkedInLiveRunner {
     cand: any,
     log: (msg: string) => void
   ): Promise<void> {
-    // 1. Resume upload if file input is present and no resume is currently selected
+    // 1. Smart Role-Matched Resume Selection / Upload (Embedded vs FullStack SDE)
+    const bestPdf = resolveBestResumePdfPath(jobTitle);
+    const desiredResumeKey = bestPdf?.toLowerCase().includes('embedded') ? 'embedded' : 'fullstack';
     const fileInputs = await page.$$(
       'dialog[open] input[type="file"], dialog input[type="file"], .jobs-easy-apply-modal input[type="file"], div[role="dialog"] input[type="file"]'
     );
     for (const fi of fileInputs) {
-      const hasSelectedResume = await page
-        .evaluate(() => {
-          const selected = document.querySelectorAll(
-            '.jobs-document-upload-redesign-card__container--selected, .ui-attachment--pdf, input[name*="resume"][checked]'
+      const resumeState = await page
+        .evaluate((desiredKey) => {
+          const dlg = document.querySelector('dialog[open], dialog, .jobs-easy-apply-modal, div[role="dialog"]');
+          if (!dlg) return { matched: false, switched: false };
+
+          const cards = Array.from(
+            dlg.querySelectorAll(
+              '.jobs-document-upload-redesign-card__container, .ui-attachment--pdf, [class*="resume-card" i]'
+            )
           );
-          const dlgText = (document.querySelector('dialog[open], dialog')?.textContent || '').toLowerCase();
-          return selected.length > 0 || dlgText.includes('.pdf');
-        })
-        .catch(() => false);
-      if (!hasSelectedResume) {
-        const bestPdf = resolveBestResumePdfPath(jobTitle);
-        if (bestPdf) {
-          log(`Uploading matched resume PDF (${bestPdf.split(/[\\/]/).pop()})...`);
-          await fi.setInputFiles(bestPdf).catch(() => {});
-          await HumanEmulation.sleep(1000, 1500);
-        }
+          const selectedCard = cards.find(
+            (c) =>
+              c.className.includes('selected') ||
+              c.querySelector('input[type="radio"]:checked, button[aria-label*="Selected" i]') !== null
+          );
+
+          const selectedText = (selectedCard?.textContent || '').toLowerCase();
+          if (selectedText && selectedText.includes(desiredKey)) {
+            return { matched: true, switched: false };
+          }
+
+          // Try clicking an already-uploaded saved resume card that matches desiredKey
+          const matchingCard = cards.find((c) => (c.textContent || '').toLowerCase().includes(desiredKey));
+          if (matchingCard) {
+            const chooseBtn = matchingCard.querySelector(
+              'button, input[type="radio"], label'
+            ) as HTMLElement | null;
+            if (chooseBtn) chooseBtn.click();
+            else (matchingCard as HTMLElement).click();
+            return { matched: true, switched: true };
+          }
+
+          return { matched: false, switched: false };
+        }, desiredResumeKey)
+        .catch(() => ({ matched: false, switched: false }));
+
+      if (resumeState.switched) {
+        log(`Switched LinkedIn saved resume to role-matched (${desiredResumeKey}) version!`);
+        await HumanEmulation.sleep(700, 1200);
+      } else if (!resumeState.matched && bestPdf) {
+        log(`Uploading role-matched resume PDF (${bestPdf.split(/[\\/]/).pop()})...`);
+        await fi.setInputFiles(bestPdf).catch(() => {});
+        await HumanEmulation.sleep(1000, 1500);
       }
     }
 
@@ -729,12 +825,15 @@ export class LinkedInLiveRunner {
 
       if (isNumericField) {
         let numVal = '2';
+        const asksInLakhs = /\b(lpa|lakh|lakhs|lac|lacs)\b/i.test(lbl);
+        const asksInFullRupees = !asksInLakhs && /\b(inr|rupees|rs\.?|per annum|annual)\b/i.test(lbl);
+
         if (lbl.includes('notice') || lbl.includes('days')) {
           numVal = '15';
         } else if (lbl.includes('expected') && (lbl.includes('ctc') || lbl.includes('salary') || lbl.includes('compensation'))) {
-          numVal = lbl.includes('inr') || lbl.includes('annual') ? '1800000' : '18';
+          numVal = asksInFullRupees ? '1600000' : '16';
         } else if (lbl.includes('current') && (lbl.includes('ctc') || lbl.includes('salary') || lbl.includes('compensation'))) {
-          numVal = lbl.includes('inr') || lbl.includes('annual') ? '1200000' : '12';
+          numVal = asksInFullRupees ? '1200000' : '12';
         } else if (lbl.includes('cgpa') || lbl.includes('gpa')) {
           numVal = '8';
         } else {
